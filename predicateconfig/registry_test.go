@@ -1,6 +1,7 @@
 package predicateconfig
 
 import (
+	"regexp"
 	"testing"
 )
 
@@ -121,6 +122,34 @@ func TestAllReturnsAllPredicates(t *testing.T) {
 	for id := range registry {
 		if _, ok := all[id]; !ok {
 			t.Errorf("All() is missing predicate %q", id)
+		}
+	}
+}
+
+// legacyPredicateKeys predate the lowerCamelCase convention. Do not add to this list.
+var legacyPredicateKeys = map[string]bool{
+	"mbid_artist":    true,
+	"mbid_recording": true,
+	"mbid_release":   true,
+	"theme_tune":     true,
+}
+
+var predicateKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9]*([A-Z][a-z0-9]+)*$`)
+
+// TestPredicateKeyNaming checks that new predicate keys are lowerCamelCase
+// (acronyms count as one word, e.g. "isrcCode").
+func TestPredicateKeyNaming(t *testing.T) {
+	for id := range registry {
+		if legacyPredicateKeys[id] {
+			continue
+		}
+		if !predicateKeyPattern.MatchString(id) {
+			t.Errorf("predicate %q: new predicate keys must be lowerCamelCase (e.g. \"associatedWith\")", id)
+		}
+	}
+	for id := range legacyPredicateKeys {
+		if _, ok := registry[id]; !ok {
+			t.Errorf("legacy key %q is no longer in the registry; remove it from legacyPredicateKeys", id)
 		}
 	}
 }

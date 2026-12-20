@@ -1,6 +1,8 @@
 package predicateconfig
 
 // registry holds the configuration for all known predicates.
+// Keys: single words are lowercase; multi-word keys are lowerCamelCase (associatedWith), matching RDF
+// property naming. A few older snake_case keys are legacy; see TestPredicateKeyNaming.
 // Predicates not listed here use zero-value Config (single-value, Omit shape, default behaviour).
 var registry = map[string]Config{
 	// MBIDPrefix predicates — MusicBrainz IDs; full IRI = URIPrefix + value.
