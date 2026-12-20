@@ -497,6 +497,10 @@ func OntologyToRdf() (*rdf2go.Graph, error) {
 		rdf2go.NewResource("http://www.w3.org/2000/01/rdf-schema#Resource"),
 		"Concepts which are mentioned or alluded to by this track.", "mentionedBy", "Mentioned By")
 
+	addProperty("associatedWith", "Associated With", owlObjectProperty,
+		rdf2go.NewResource("http://www.w3.org/2000/01/rdf-schema#Resource"),
+		"Concepts this track is associated with, though it isn't about them. The association may come from the content or be purely cultural (e.g. a song tied to Christmas by when it was released).", "associatedTrack", "Associated Tracks")
+
 	// trackLanguage: the scoped predicate for track→language relationships.
 	// The inverse trackInLanguage is materialised by the arachne ingestor via
 	// owl:inverseOf, enabling "Tracks in this language" sections on Language pages.

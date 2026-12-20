@@ -292,7 +292,7 @@ func TestMapPredicateOffenceUri(t *testing.T) {
 // TestMapPredicateSkipsWhenNoUri verifies that all URIObject predicates are silently
 // skipped when uri is absent.
 func TestMapPredicateSkipsWhenNoUri(t *testing.T) {
-	for _, predicateID := range []string{"language", "about", "mentions", "offence", "composer", "producer", "artist"} {
+	for _, predicateID := range []string{"language", "about", "mentions", "associatedWith", "offence", "composer", "producer", "artist"} {
 		pred, terms := mapPredicate(predicateID, "some label", nil, "http://localhost:8020", "http://localhost:3002")
 		if pred != "" || len(terms) != 0 {
 			t.Errorf("predicate %q with nil uri: expected skip (empty pred and terms), got pred=%q terms=%v", predicateID, pred, terms)
