@@ -373,3 +373,39 @@ func TestFestivalCollectionsCopiedToAssociatedWith(test *testing.T) {
 	db.DB.Get(&count, `SELECT COUNT(*) FROM collection_track`)
 	assertEqual(test, "collections untouched", 10, count)
 }
+
+// TestFestivalCollectionsDeleted runs the 0005 migration SQL against seeded data and checks only
+// the three festival collections (and their memberships) go, leaving other collections and tags intact.
+func TestFestivalCollectionsDeleted(test *testing.T) {
+	dbpath := "testfestivaldelete.sqlite"
+	os.Remove(dbpath)
+	defer os.Remove(dbpath)
+	db := DBInit(dbpath, MockLoganne{})
+
+	for id := 1; id <= 4; id++ {
+		db.DB.MustExec(`INSERT INTO track(id, url, fingerprint, duration) VALUES(?, ?, ?, 100)`, id, fmt.Sprintf("http://example.com/t%d", id), fmt.Sprintf("fp%d", id))
+	}
+	db.DB.MustExec(`INSERT INTO collection(slug, name) VALUES('christmas', 'Christmas'), ('halloween', 'Halloween'), ('eurovision', 'Eurovision'), ('other', 'Other')`)
+	db.DB.MustExec(`INSERT INTO collection_track(collectionslug, trackid) VALUES
+		('christmas', '1'), ('halloween', '2'), ('eurovision', '3'), ('christmas', '4'), ('other', '4')`)
+	db.DB.MustExec(`INSERT OR IGNORE INTO predicate(id) VALUES('associatedWith')`)
+	db.DB.MustExec(`INSERT INTO tag(trackid, predicateid, value, uri) VALUES('1', 'associatedWith', 'Christmas', 'https://eolas.l42.eu/metadata/festival/1/')`)
+
+	sqlText, err := migrationsFS.ReadFile("migrations/0005_delete_festival_collections.sql")
+	if err != nil {
+		test.Fatal(err)
+	}
+	collect := func(query string) string {
+		var rows []string
+		if err := db.DB.Select(&rows, query); err != nil {
+			test.Fatal(err)
+		}
+		return strings.Join(rows, ",")
+	}
+	for run := 1; run <= 2; run++ { // second run checks it is idempotent
+		db.DB.MustExec(string(sqlText))
+		assertEqual(test, "collections left", "other", collect(`SELECT slug FROM collection ORDER BY slug`))
+		assertEqual(test, "memberships left", "other|4", collect(`SELECT collectionslug || '|' || trackid FROM collection_track ORDER BY collectionslug, trackid`))
+		assertEqual(test, "tags untouched", "1", collect(`SELECT trackid FROM tag`))
+	}
+}
