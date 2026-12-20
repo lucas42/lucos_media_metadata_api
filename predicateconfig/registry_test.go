@@ -61,16 +61,16 @@ func TestMultiValueCount(t *testing.T) {
 			count++
 		}
 	}
-	if count != 10 {
-		t.Errorf("expected 10 multi-value predicates, got %d", count)
+	if count != 11 {
+		t.Errorf("expected 11 multi-value predicates, got %d", count)
 	}
 }
 
 // TestURIObjectCount checks the expected number of URIObject predicates.
 func TestURIObjectCount(t *testing.T) {
 	count := len(URIObjectPredicates())
-	if count != 15 {
-		t.Errorf("expected 15 URIObject predicates, got %d", count)
+	if count != 16 {
+		t.Errorf("expected 16 URIObject predicates, got %d", count)
 	}
 }
 

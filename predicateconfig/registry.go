@@ -85,6 +85,12 @@ var registry = map[string]Config{
 		PredicateURI:   "/ontology#mentions",
 		AllowedOrigins: []string{OriginEolas},
 	},
+	"associatedWith": {
+		MultiValue:     true,
+		ValueShape:     ValueShapeURIObject,
+		PredicateURI:   "/ontology#associatedWith",
+		AllowedOrigins: []string{OriginEolas},
+	},
 	"theme_tune": {
 		MultiValue:     true,
 		ValueShape:     ValueShapeURIObject,

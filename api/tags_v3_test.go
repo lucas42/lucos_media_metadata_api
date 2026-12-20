@@ -51,8 +51,8 @@ func TestV3RejectsRequiresURIOnAboutAndMentions(t *testing.T) {
 	escapedTrackUrl := url.QueryEscape(trackurl)
 	v3Path := fmt.Sprintf("/v3/tracks?url=%s", escapedTrackUrl)
 
-	// about and mentions also require URIs
-	for _, predicate := range []string{"about", "mentions"} {
+	// about, mentions and associatedWith also require URIs
+	for _, predicate := range []string{"about", "mentions", "associatedWith"} {
 		body := fmt.Sprintf(`{"fingerprint": "v3ruri-%s", "duration": 200, "tags": {"%s": [{"name": "Something"}]}}`, predicate, predicate)
 		req := basicRequest(t, "PUT", v3Path, body)
 		resp, _ := doRawRequest(t, req)
@@ -157,8 +157,8 @@ func TestV3RejectsAboutAndMentionsWithWrongHostname(t *testing.T) {
 	escapedTrackUrl := url.QueryEscape(trackurl)
 	v3Path := fmt.Sprintf("/v3/tracks?url=%s", escapedTrackUrl)
 
-	// about and mentions should also reject disallowed hostnames.
-	for i, predicate := range []string{"about", "mentions"} {
+	// about, mentions and associatedWith should also reject disallowed hostnames.
+	for i, predicate := range []string{"about", "mentions", "associatedWith"} {
 		body := fmt.Sprintf(`{"fingerprint": "v3urihost3-%d", "duration": 200, "tags": {"%s": [{"name": "Something", "uri": "https://example.com/entity/1/"}]}}`, i, predicate)
 		req := basicRequest(t, "PUT", v3Path, body)
 		resp, _ := doRawRequest(t, req)
