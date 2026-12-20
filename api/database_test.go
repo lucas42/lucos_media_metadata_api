@@ -324,18 +324,20 @@ func TestFestivalCollectionsCopiedToAssociatedWith(test *testing.T) {
 
 	const xmas = "https://eolas.l42.eu/metadata/festival/1/"
 	const hall = "https://eolas.l42.eu/metadata/festival/2/"
-	for id := 1; id <= 7; id++ {
+	const esc = "https://eolas.l42.eu/metadata/festival/43/"
+	for id := 1; id <= 9; id++ {
 		db.DB.MustExec(`INSERT INTO track(id, url, fingerprint, duration) VALUES(?, ?, ?, 100)`, id, fmt.Sprintf("http://example.com/t%d", id), fmt.Sprintf("fp%d", id))
 	}
 	db.DB.MustExec(`INSERT OR IGNORE INTO predicate(id) VALUES('about'), ('mentions')`)
-	db.DB.MustExec(`INSERT INTO collection(slug, name) VALUES('christmas', 'Christmas'), ('halloween', 'Halloween'), ('eurovision', 'Eurovision')`)
+	db.DB.MustExec(`INSERT INTO collection(slug, name) VALUES('christmas', 'Christmas'), ('halloween', 'Halloween'), ('eurovision', 'Eurovision'), ('other', 'Other')`)
 	// 1: plain christmas; 2: christmas + already about; 3: christmas + mentions only;
-	// 4: christmas + already associatedWith; 5: halloween; 6: eurovision; 7: in both christmas and halloween
+	// 4: christmas + already associatedWith; 5: halloween; 6: eurovision; 7: in both christmas and halloween;
+	// 8: eurovision + already about it; 9: in a collection with no festival mapping
 	db.DB.MustExec(`INSERT INTO collection_track(collectionslug, trackid) VALUES
 		('christmas', '1'), ('christmas', '2'), ('christmas', '3'), ('christmas', '4'),
-		('halloween', '5'), ('eurovision', '6'), ('christmas', '7'), ('halloween', '7')`)
+		('halloween', '5'), ('eurovision', '6'), ('christmas', '7'), ('halloween', '7'), ('eurovision', '8'), ('other', '9')`)
 	db.DB.MustExec(`INSERT INTO tag(trackid, predicateid, value, uri) VALUES
-		('2', 'about', 'Christmas', ?), ('3', 'mentions', 'Christmas', ?), ('4', 'associatedWith', 'Christmas', ?)`, xmas, xmas, xmas)
+		('2', 'about', 'Christmas', ?), ('3', 'mentions', 'Christmas', ?), ('4', 'associatedWith', 'Christmas', ?), ('8', 'about', 'Eurovision Song Contest', ?)`, xmas, xmas, xmas, esc)
 
 	sqlText, err := migrationsFS.ReadFile("migrations/0004_copy_festival_collections_to_associated_with.sql")
 	if err != nil {
@@ -356,8 +358,10 @@ func TestFestivalCollectionsCopiedToAssociatedWith(test *testing.T) {
 		"3|mentions|Christmas|" + xmas,
 		"4|associatedWith|Christmas|" + xmas,
 		"5|associatedWith|Hallowe'en|" + hall,
+		"6|associatedWith|Eurovision Song Contest|" + esc,
 		"7|associatedWith|Christmas|" + xmas,
 		"7|associatedWith|Hallowe'en|" + hall,
+		"8|about|Eurovision Song Contest|" + esc,
 	}
 	first := collect()
 	assertEqual(test, "rows after first run", strings.Join(expected, "\n"), strings.Join(first, "\n"))
@@ -367,5 +371,5 @@ func TestFestivalCollectionsCopiedToAssociatedWith(test *testing.T) {
 
 	var count int
 	db.DB.Get(&count, `SELECT COUNT(*) FROM collection_track`)
-	assertEqual(test, "collections untouched", 8, count)
+	assertEqual(test, "collections untouched", 10, count)
 }
