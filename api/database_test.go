@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"context"
 	"fmt"
 	"os"
@@ -372,4 +373,62 @@ func TestFestivalCollectionsCopiedToAssociatedWith(test *testing.T) {
 	var count int
 	db.DB.Get(&count, `SELECT COUNT(*) FROM collection_track`)
 	assertEqual(test, "collections untouched", 10, count)
+}
+
+func TestJournalSizeLimitOnEveryConnection(test *testing.T) {
+	dbpath := "testjournallimit.sqlite"
+	os.Remove(dbpath)
+	defer os.Remove(dbpath)
+	db := DBInit(dbpath, MockLoganne{})
+	ctx := context.Background()
+	// Hold two connections at once so the pool has to open a second one.
+	var conns []*sql.Conn
+	for i := 0; i < 2; i++ {
+		conn, err := db.DB.Conn(ctx)
+		if err != nil {
+			test.Fatal(err)
+		}
+		defer conn.Close()
+		conns = append(conns, conn)
+	}
+	for i, conn := range conns {
+		var limit int
+		if err := conn.QueryRowContext(ctx, "PRAGMA journal_size_limit").Scan(&limit); err != nil {
+			test.Fatal(err)
+		}
+		assertEqual(test, fmt.Sprintf("journal_size_limit on connection %d", i), walSizeLimit, limit)
+	}
+}
+
+func TestStartupTruncatesOversizedWAL(test *testing.T) {
+	dbpath := "testwaltruncate.sqlite"
+	os.Remove(dbpath)
+	defer os.Remove(dbpath)
+	defer os.Remove(dbpath + "-wal")
+	defer os.Remove(dbpath + "-shm")
+	// Leave a populated WAL behind: autocheckpoint off, connection kept open so it isn't cleaned up on close.
+	raw, err := sql.Open("sqlite3", dbpath)
+	if err != nil {
+		test.Fatal(err)
+	}
+	defer raw.Close()
+	raw.SetMaxOpenConns(1)
+	for _, stmt := range []string{"PRAGMA journal_mode=WAL", "PRAGMA wal_autocheckpoint=0", "CREATE TABLE junk(v BLOB)", "INSERT INTO junk VALUES(randomblob(500000))"} {
+		if _, err := raw.Exec(stmt); err != nil {
+			test.Fatal(err)
+		}
+	}
+	before, err := os.Stat(dbpath + "-wal")
+	if err != nil || before.Size() == 0 {
+		test.Fatalf("expected a non-empty WAL before startup, got %v (err %v)", before, err)
+	}
+	DBInit(dbpath, MockLoganne{})
+	after, err := os.Stat(dbpath + "-wal")
+	if err != nil {
+		test.Fatal(err)
+	}
+	// Migrations write a little into the fresh WAL after the truncate, so compare rather than expect zero.
+	if after.Size() >= before.Size() {
+		test.Errorf("expected startup to shrink the WAL, was %d bytes, now %d", before.Size(), after.Size())
+	}
 }

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"database/sql"
 	"embed"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"path/filepath"
@@ -9,8 +11,21 @@ import (
 	"sync/atomic"
 
 	"github.com/jmoiron/sqlx"
-	_ "github.com/mattn/go-sqlite3"
+	"github.com/mattn/go-sqlite3"
 )
+
+// walSizeLimit caps the WAL file left on disk after a reset (SQLite otherwise keeps its high-water mark).
+const walSizeLimit = 64 * 1024 * 1024
+
+// journal_size_limit is per-connection and has no DSN parameter, so set it on every new connection.
+func init() {
+	sql.Register("sqlite3_walcap", &sqlite3.SQLiteDriver{
+		ConnectHook: func(conn *sqlite3.SQLiteConn) error {
+			_, err := conn.Exec(fmt.Sprintf("PRAGMA journal_size_limit=%d;", walSizeLimit), nil)
+			return err
+		},
+	})
+}
 
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
@@ -28,11 +43,23 @@ type Datastore struct {
 }
 
 func DBInit(dbpath string, loganne LoganneInterface) (database Datastore) {
-	db := sqlx.MustConnect("sqlite3", dbpath+"?_busy_timeout=10000&_foreign_keys=1")
+	db := sqlx.MustConnect("sqlite3_walcap", dbpath+"?_busy_timeout=10000&_foreign_keys=1")
 	database = Datastore{DB: db, Loganne: loganne, infoCache: new(atomic.Pointer[InfoMetricsSnapshot])}
 	database.DB.MustExec("PRAGMA journal_mode=WAL;")
+	database.truncateWAL()
 	database.applyMigrations()
 	return
+}
+
+// truncateWAL shrinks an already-oversized WAL at startup. Best-effort: a blocking reader just
+// makes it report busy, which is logged rather than treated as a failure.
+func (store Datastore) truncateWAL() {
+	var busy, walFrames, checkpointed int
+	if err := store.DB.QueryRow("PRAGMA wal_checkpoint(TRUNCATE);").Scan(&busy, &walFrames, &checkpointed); err != nil {
+		slog.Warn("WAL truncate checkpoint failed", slog.Any("error", err))
+		return
+	}
+	slog.Info("WAL truncate checkpoint", slog.Int("busy", busy), slog.Int("walFrames", walFrames), slog.Int("checkpointed", checkpointed))
 }
 
 // applyMigrations applies all pending embedded SQL migration files in lexical order.
