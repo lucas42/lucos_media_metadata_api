@@ -409,8 +409,12 @@ func (store Datastore) setTrackWeighting(trackid int, newWeighting float64) (err
 		return
 	}
 
-	// Any tracks currently with a higher cumulative weighting than this one should be shmooshed down to remove this one
-	_, err = tx.Exec("UPDATE track SET cum_weighting = cum_weighting - $1 WHERE cum_weighting >= (SELECT cum_weighting FROM track WHERE id = $2)", oldWeighting, trackid)
+	// Any tracks currently with a higher cumulative weighting than this one should be shmooshed down to remove this one.
+	// Read this track's weighting inside the UPDATE (under the same write lock) rather than
+	// using the value read before the transaction began: if a concurrent update to this same
+	// track commits in between, the stale value would subtract the wrong amount from
+	// cum_weighting and leave a permanent gap between MAX(cum_weighting) and SUM(weighting).
+	_, err = tx.Exec("UPDATE track SET cum_weighting = cum_weighting - (SELECT weighting FROM track WHERE id = $1) WHERE cum_weighting >= (SELECT cum_weighting FROM track WHERE id = $1)", trackid)
 	if err != nil {
 		slog.Warn("Can't bulk update cum_weightings; rolling back")
 		_ = tx.Rollback()
