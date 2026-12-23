@@ -1,5 +1,5 @@
 # Stage 1: Build the binary
-FROM golang:1.27-alpine AS builder
+FROM golang:1.27.5-alpine AS builder
 WORKDIR /app
 
 # Install dependencies for CGO + sqlite3
@@ -17,7 +17,7 @@ ENV CGO_ENABLED=1
 RUN go build -o /rdf-exporter ./main.go
 
 # Stage 2: Minimal runtime image
-FROM alpine:3.25
+FROM alpine:3.25.1
 ARG VERSION
 ENV VERSION=$VERSION
 
