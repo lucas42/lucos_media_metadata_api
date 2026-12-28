@@ -30,12 +30,14 @@ var lastLoganneArtist ArtistV3
 var lastLoganneArtistWithURL bool
 var lastLoganneTargetArtist ArtistV3
 var loganneRequestCount int
+var loganneEvents []string // type, message and level of each track, album and artist event
 
 type MockLoganne struct {}
 func (mock MockLoganne) post(eventType string, humanReadable string, track Track, existingTrack Track, level string) {
 	lastLoganneType = eventType
 	lastLoganneMessage = humanReadable
 	lastLoganneLevel = level
+	loganneEvents = append(loganneEvents, eventType+"|"+humanReadable+"|"+level)
 	lastLoganneTrack = track
 	lastLoganneExistingTrack = existingTrack
 	lastLoganneUpdatedCollection = Collection{}
@@ -54,6 +56,7 @@ func (mock MockLoganne) collectionPost(eventType string, humanReadable string, u
 	loganneRequestCount++
 }
 func (mock MockLoganne) albumPost(eventType string, humanReadable string, album AlbumV3, withURL bool, level string) {
+	loganneEvents = append(loganneEvents, eventType+"|"+humanReadable+"|"+level)
 	lastLoganneLevel = level
 	lastLoganneType = eventType
 	lastLoganneMessage = humanReadable
@@ -78,7 +81,8 @@ func (mock MockLoganne) albumMergedPost(eventType string, humanReadable string, 
 	lastLoganneTargetAlbum = targetAlbum
 	loganneRequestCount++
 }
-func (mock MockLoganne) artistPost(eventType string, humanReadable string, artist ArtistV3, withURL bool) {
+func (mock MockLoganne) artistPost(eventType string, humanReadable string, artist ArtistV3, withURL bool, level string) {
+	loganneEvents = append(loganneEvents, eventType+"|"+humanReadable+"|"+level)
 	lastLoganneType = eventType
 	lastLoganneMessage = humanReadable
 	lastLoganneTrack = Track{}
@@ -154,6 +158,7 @@ func restartServer() {
 	lastLoganneArtistWithURL = false
 	lastLoganneTargetArtist = ArtistV3{}
 	loganneRequestCount = 0
+	loganneEvents = nil
 	store := DBInit("testrouting.sqlite", MockLoganne{})
 	server = httptest.NewServer(FrontController(store, "test_app1:staging=validkey|media-metadata:read,media-metadata:write,webhook;test_app2:staging=2ndvalidkey|media-metadata:read,media-metadata:write,webhook"))
 }
