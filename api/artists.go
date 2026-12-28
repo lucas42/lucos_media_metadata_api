@@ -190,7 +190,7 @@ func (store Datastore) createArtist(name string, image *string) (artist ArtistV3
 		URI:   store.artistURI(int(id64)),
 		Image: image,
 	}
-	store.Loganne.artistPost("artistCreated", "Artist \""+name+"\" created", artist, true)
+	store.Loganne.artistPost("artistCreated", "Artist \""+name+"\" created", artist, true, "")
 	return
 }
 
@@ -278,7 +278,7 @@ func (store Datastore) updateArtist(id int, name string, personURI *string, imag
 	if err != nil {
 		return
 	}
-	store.Loganne.artistPost("artistUpdated", "Artist \""+name+"\" updated", artist, true)
+	store.Loganne.artistPost("artistUpdated", "Artist \""+name+"\" updated", artist, true, "")
 	return
 }
 
@@ -302,7 +302,7 @@ func (store Datastore) deleteArtist(id int) error {
 	if err != nil {
 		return err
 	}
-	store.Loganne.artistPost("artistDeleted", "Artist \""+artist.Name+"\" deleted", artist, false)
+	store.Loganne.artistPost("artistDeleted", "Artist \""+artist.Name+"\" deleted", artist, false, "")
 	return nil
 }
 

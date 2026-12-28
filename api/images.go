@@ -1,7 +1,9 @@
 package main
 
 import (
+	"log/slog"
 	"net/http"
+	"sync"
 
 	"github.com/jmoiron/sqlx"
 
@@ -87,4 +89,61 @@ func (store Datastore) addEntityImagesToAll(tracks []Track) error {
 		pointers[i] = &tracks[i]
 	}
 	return store.addEntityImages(pointers...)
+}
+
+// backgroundEvents tracks Loganne events still being sent after a response, so tests can wait for them.
+var backgroundEvents sync.WaitGroup
+
+// imageLinks holds the IDs of everything which linked to an image.
+type imageLinks struct {
+	tracks, albums, artists []int
+}
+
+// clearImageLinks removes every link to an image, in a single transaction.
+func (store Datastore) clearImageLinks(imageURL string) (cleared imageLinks, err error) {
+	tx, err := store.DB.Beginx()
+	if err != nil {
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if err = tx.Select(&cleared.tracks, "DELETE FROM tag WHERE predicateid = 'img' AND (value = $1 OR uri = $1) RETURNING trackid", imageURL); err != nil {
+		return
+	}
+	if err = tx.Select(&cleared.albums, "UPDATE album SET image = NULL WHERE image = $1 RETURNING id", imageURL); err != nil {
+		return
+	}
+	if err = tx.Select(&cleared.artists, "UPDATE artist SET image = NULL WHERE image = $1 RETURNING id", imageURL); err != nil {
+		return
+	}
+	err = tx.Commit()
+	return
+}
+
+// postImageChangedEvents sends Loganne an event for everything which lost its link to an image.
+func (store Datastore) postImageChangedEvents(cleared imageLinks) {
+	for _, id := range cleared.tracks {
+		track, err := store.getTrackDataByField("id", id)
+		if err != nil {
+			slog.Warn("Failed to load track for image change event", slog.Any("error", err), "trackid", id)
+			continue
+		}
+		store.Loganne.post("trackUpdated", "Track "+track.getName()+" image changed", track, Track{}, "detail")
+	}
+	for _, id := range cleared.albums {
+		album, err := store.getAlbumByID(id)
+		if err != nil {
+			slog.Warn("Failed to load album for image change event", slog.Any("error", err), "albumid", id)
+			continue
+		}
+		store.Loganne.albumPost("albumUpdated", "Album \""+album.Name+"\" image changed", album, true, "detail")
+	}
+	for _, id := range cleared.artists {
+		artist, err := store.getArtistByID(id)
+		if err != nil {
+			slog.Warn("Failed to load artist for image change event", slog.Any("error", err), "artistid", id)
+			continue
+		}
+		store.Loganne.artistPost("artistUpdated", "Artist \""+artist.Name+"\" image changed", artist, true, "detail")
+	}
 }

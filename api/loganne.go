@@ -17,7 +17,7 @@ type LoganneInterface interface {
     collectionPost(string, string, Collection, Collection)
     albumPost(string, string, AlbumV3, bool, string)
     albumMergedPost(string, string, AlbumV3, AlbumV3)
-    artistPost(string, string, ArtistV3, bool)
+    artistPost(string, string, ArtistV3, bool, string)
     artistMergedPost(string, string, ArtistV3, ArtistV3)
 }
 
@@ -107,7 +107,8 @@ func (loganne Loganne) albumMergedPost(eventType string, humanReadable string, s
 	})
 }
 
-func (loganne Loganne) artistPost(eventType string, humanReadable string, artist ArtistV3, withURL bool) {
+// An empty level leaves the field out of the event.
+func (loganne Loganne) artistPost(eventType string, humanReadable string, artist ArtistV3, withURL bool, level string) {
 	slog.Debug("Posting to loganne", "eventType", eventType, "humanReadable", humanReadable, "artist", artist)
 
 	data := map[string]interface{}{
@@ -115,6 +116,9 @@ func (loganne Loganne) artistPost(eventType string, humanReadable string, artist
 		"type":          eventType,
 		"humanReadable": humanReadable,
 		"artist":        artist,
+	}
+	if level != "" {
+		data["level"] = level
 	}
 	if withURL && artist.URI != "" {
 		data["url"] = artist.URI

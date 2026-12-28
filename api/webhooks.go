@@ -22,6 +22,9 @@ type LoganneEvent struct {
 	// itemMerged (from lucos_eolas) fields
 	SourceUri string `json:"sourceUri"`
 	TargetUri string `json:"targetUri"`
+
+	// imageDeleted (from lucos_images) fields
+	ImageURL string `json:"imageUrl"`
 }
 
 // entityNameFetcher resolves an entity URI to its current canonical name.
@@ -72,6 +75,7 @@ func (store Datastore) clearTagUrisByUri(entityUri string) (int64, error) {
 //   - itemUpdated (from lucos_eolas) — refreshes the stored name for matching tag rows
 //   - contactLinked (from lucos_contacts) — rewrites tag URIs when a contact is linked to an eolas Person
 //   - itemMerged (from lucos_eolas) — rewrites tag URIs when an entity is merged into another
+//   - imageDeleted (from lucos_images) — clears every track, album and artist link to the image
 //
 // All other event types are acknowledged with 204 and ignored.
 func (store Datastore) WebhooksController(w http.ResponseWriter, r *http.Request) {
@@ -189,6 +193,26 @@ func (store Datastore) WebhooksController(w http.ResponseWriter, r *http.Request
 				slog.Warn("Failed to refresh tag name after URI rewrite", slog.Any("error", err), "entityUri", newUri)
 			}
 		}
+
+	case "imageDeleted":
+		if event.ImageURL == "" {
+			slog.Warn("Loganne webhook: missing imageUrl field", "type", event.Type)
+			http.Error(w, "Bad Request: imageUrl field is required", http.StatusBadRequest)
+			return
+		}
+		cleared, err := store.clearImageLinks(event.ImageURL)
+		if err != nil {
+			slog.Error("Failed to clear image links", slog.Any("error", err), "imageUrl", event.ImageURL)
+			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+			return
+		}
+		slog.Info("Cleared links to deleted image", "imageUrl", event.ImageURL, "tracks", len(cleared.tracks), "albums", len(cleared.albums), "artists", len(cleared.artists))
+		// Loganne is waiting on this response, and there may be many events to send.
+		backgroundEvents.Add(1)
+		go func() {
+			defer backgroundEvents.Done()
+			store.postImageChangedEvents(cleared)
+		}()
 
 	default:
 		slog.Debug("Ignoring unrecognised Loganne event type", "type", event.Type)
