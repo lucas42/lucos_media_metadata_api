@@ -686,5 +686,18 @@ func OntologyToRdf() (*rdf2go.Graph, error) {
 		rdf2go.NewResource("http://www.w3.org/2004/02/skos/core#prefLabel"),
 		rdf2go.NewLiteralWithLanguage("Track", "en"))
 
+	// composed property: person→track, declared as owl:inverseOf mo:composer, so that
+	// arachne can list a composer's tracks on their page.
+	composed := rdf2go.NewResource(ontologyURI + "#composed")
+	g.AddTriple(composed,
+		rdf2go.NewResource(rdfType),
+		owlObjectProperty)
+	g.AddTriple(composed,
+		rdf2go.NewResource(skosPrefLabel),
+		rdf2go.NewLiteralWithLanguage("Composed", "en"))
+	g.AddTriple(composed,
+		rdf2go.NewResource("http://www.w3.org/2002/07/owl#inverseOf"),
+		rdf2go.NewResource("http://purl.org/ontology/mo/composer"))
+
 	return g, nil
 }

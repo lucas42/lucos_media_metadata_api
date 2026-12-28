@@ -795,6 +795,24 @@ func TestOntologyToRdfIncludesTrackLanguage(t *testing.T) {
 	}
 }
 
+// TestOntologyToRdfIncludesInverseOfComposer verifies that mo:composer has a labelled inverse.
+func TestOntologyToRdfIncludesInverseOfComposer(t *testing.T) {
+	os.Setenv("APP_ORIGIN", "http://localhost:3002")
+
+	g, err := OntologyToRdf()
+	if err != nil {
+		t.Fatalf("OntologyToRdf failed: %v", err)
+	}
+
+	composed := rdf2go.NewResource("http://localhost:3002/ontology#composed")
+	if g.One(composed, rdf2go.NewResource("http://www.w3.org/2002/07/owl#inverseOf"), rdf2go.NewResource("http://purl.org/ontology/mo/composer")) == nil {
+		t.Error("expected composed to be owl:inverseOf mo:composer")
+	}
+	if g.One(composed, rdf2go.NewResource(skosPrefLabel), rdf2go.NewLiteralWithLanguage("Composed", "en")) == nil {
+		t.Error("expected prefLabel 'Composed' on composed")
+	}
+}
+
 // TestOntologyToRdfIncludesSKOSSchemes verifies that OntologyToRdf includes the SKOS
 // concept schemes for provenance, availability, singalong, and dance.
 func TestOntologyToRdfIncludesSKOSSchemes(t *testing.T) {
