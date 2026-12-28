@@ -53,3 +53,29 @@ The full interface is in [#383](https://github.com/lucas42/lucos_media_metadata_
 - **Giving `lucos_media_import` read access.** It's the least work, but it's what lucas42 wants to avoid.
 - **Using the track details that this API returns after each write.** It would work with write-only access, but it's still reading data to decide what to write.
 - **Letting a track's embedded art replace its `img`.** The tag would always match the file, but it would undo changes made elsewhere.
+
+## Amendment, 2026-12-28: albums also get images from their tracks
+
+**Discussion:** [lucas42/lucos_media_import#252](https://github.com/lucas42/lucos_media_import/issues/252)
+
+In many albums, every track has the same embedded art, but there's no cover image in the folder, so the album has no image.
+
+**Once a day, and at startup, this API gives each album without an image the one that more than half of its tracks share.** Tracks with no image count towards the total, and albums with only one track are included. Like `lucos_media_import`, it never replaces or removes an image. [#395](https://github.com/lucas42/lucos_media_metadata_api/issues/395) has the details, and is what will build it.
+
+This API does it because it already holds all the data. `lucos_media_import` doesn't need to change, and it works on existing tracks without another scan.
+
+### Consequences
+
+- Every system that shows an album's image benefits, without changing.
+- One track with missing or different art doesn't leave the whole album without an image.
+- **Clearing an album's image doesn't last** if more than half of its tracks share one, because it's set again the next day. A wrong image has to be replaced with another.
+- If the tracks' images change later, the album keeps the old one.
+- Cover images in folders usually still win, as they're sent straight after the folder's tracks. One added later doesn't replace an image that came from the tracks.
+- An album with one track may get the cover of a single, not the album.
+
+### Alternatives considered
+
+- **Doing it whenever a track changes.** It would be immediate, but would often act before the whole album had been imported, and before the folder's cover image had been sent.
+- **Doing it in `lucos_media_import`.** It would need another full scan, and would miss albums split across folders.
+- **Working it out in `lucos_arachne` when an album is shown.** Nothing would be stored, so it couldn't go out of date, but every other system would have to do the same.
+- **Only when every track matches.** One track with missing or different art would leave the album without an image.
