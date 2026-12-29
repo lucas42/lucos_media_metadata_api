@@ -60,7 +60,7 @@ The full interface is in [#383](https://github.com/lucas42/lucos_media_metadata_
 
 In many albums, every track has the same embedded art, but there's no cover image in the folder, so the album has no image.
 
-**Once a day, and at startup, this API gives each album without an image the one that more than half of its tracks share.** Tracks with no image count towards the total, and albums with only one track are included. Like `lucos_media_import`, it never replaces or removes an image. #395 has the details, and is what will build it.
+**Once a day, and at startup, this API gives each album without an image the one that more than half of its tracks share.** Tracks with no image count towards the total, and albums with only one track are included. Like `lucos_media_import`, it never replaces or removes an image. [#395](https://github.com/lucas42/lucos_media_metadata_api/issues/395) has the details, and is what will build it.
 
 **Each image is only used for one album.** If several albums qualify for the same image, the one with the most tracks that have it gets it, and if there's a tie, none of them do. An image that any album already has isn't used for another.
 
