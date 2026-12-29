@@ -31,9 +31,9 @@ func (store Datastore) reconcileTagNames() {
 	err := store.reconcileTagNamesWithFetchers(fetchEolasNames)
 	if err != nil {
 		slog.Error("reconcileTagNames: failed", slog.Any("error", err))
-		reportToScheduleTracker(endpoint, "error", err.Error())
+		reportToScheduleTracker(endpoint, "reconcile_tag_names", "error", err.Error())
 	} else {
-		reportToScheduleTracker(endpoint, "success", "")
+		reportToScheduleTracker(endpoint, "reconcile_tag_names", "success", "")
 	}
 }
 
@@ -129,14 +129,14 @@ func (store Datastore) reconcileTagNamesWithFetchers(
 
 // reportToScheduleTracker posts a status update to the schedule_tracker v2 API.
 // If endpoint is empty the call is skipped silently.
-func reportToScheduleTracker(endpoint, status, message string) {
+func reportToScheduleTracker(endpoint, jobName, status, message string) {
 	if endpoint == "" {
 		slog.Warn("SCHEDULE_TRACKER_ENDPOINT not set, skipping schedule_tracker report")
 		return
 	}
 	payload := map[string]interface{}{
 		"system":    "lucos_media_metadata_api",
-		"job_name":  "reconcile_tag_names",
+		"job_name":  jobName,
 		"frequency": 24 * 60 * 60, // daily, in seconds
 		"status":    status,
 	}
@@ -145,12 +145,12 @@ func reportToScheduleTracker(endpoint, status, message string) {
 	}
 	data, err := json.Marshal(payload)
 	if err != nil {
-		slog.Warn("reconcileTagNames: failed to marshal schedule_tracker payload", slog.Any("error", err))
+		slog.Warn("reportToScheduleTracker: failed to marshal schedule_tracker payload", slog.Any("error", err))
 		return
 	}
 	req, err := http.NewRequest("POST", endpoint, bytes.NewBuffer(data))
 	if err != nil {
-		slog.Warn("reconcileTagNames: failed to build schedule_tracker request", slog.Any("error", err))
+		slog.Warn("reportToScheduleTracker: failed to build schedule_tracker request", slog.Any("error", err))
 		return
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -158,7 +158,7 @@ func reportToScheduleTracker(endpoint, status, message string) {
 	client := &http.Client{Timeout: 5 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		slog.Warn("reconcileTagNames: failed to post to schedule_tracker", slog.Any("error", err))
+		slog.Warn("reportToScheduleTracker: failed to post to schedule_tracker", slog.Any("error", err))
 		return
 	}
 	defer resp.Body.Close()
