@@ -54,13 +54,17 @@ The full interface is in [#383](https://github.com/lucas42/lucos_media_metadata_
 - **Using the track details that this API returns after each write.** It would work with write-only access, but it's still reading data to decide what to write.
 - **Letting a track's embedded art replace its `img`.** The tag would always match the file, but it would undo changes made elsewhere.
 
-## Amendment, 2026-12-28: albums also get images from their tracks
+## Amendment, 2026-12-29: albums also get images from their tracks
 
-**Discussion:** [lucas42/lucos_media_import#252](https://github.com/lucas42/lucos_media_import/issues/252)
+**Discussion:** [lucas42/lucos_media_import#252](https://github.com/lucas42/lucos_media_import/issues/252) and [#395](https://github.com/lucas42/lucos_media_metadata_api/issues/395)
 
 In many albums, every track has the same embedded art, but there's no cover image in the folder, so the album has no image.
 
-**Once a day, and at startup, this API gives each album without an image the one that more than half of its tracks share.** Tracks with no image count towards the total, and albums with only one track are included. Like `lucos_media_import`, it never replaces or removes an image. [#395](https://github.com/lucas42/lucos_media_metadata_api/issues/395) has the details, and is what will build it.
+**Once a day, and at startup, this API gives each album without an image the one that more than half of its tracks share.** Tracks with no image count towards the total, and albums with only one track are included. Like `lucos_media_import`, it never replaces or removes an image. #395 has the details, and is what will build it.
+
+**Each image is only used for one album.** If several albums qualify for the same image, the one with the most tracks that have it gets it, and if there's a tie, none of them do. An image that any album already has isn't used for another.
+
+That's because tracks from compilations often have the cover of a different release. After the first full music scan, 450 albums qualified for an image, but 58 of them shared one with another album that qualified. In most of those cases it looked like the wrong cover. With this rule, 413 albums get an image.
 
 This API does it because it already holds all the data. `lucos_media_import` doesn't need to change, and it works on existing tracks without another scan.
 
@@ -71,11 +75,13 @@ This API does it because it already holds all the data. `lucos_media_import` doe
 - **Clearing an album's image doesn't last** if more than half of its tracks share one, because it's set again the next day. A wrong image has to be replaced with another.
 - If the tracks' images change later, the album keeps the old one.
 - Cover images in folders usually still win, as they're sent straight after the folder's tracks. One added later doesn't replace an image that came from the tracks.
-- An album with one track may get the cover of a single, not the album.
+- An album with one track may still get the wrong cover, such as that of a single. The rule about using an image once only catches this if another album has the same image.
+- Two discs of the same album, or two records for it, can't both get the same image this way. Someone can still set it on both.
 
 ### Alternatives considered
 
 - **Doing it whenever a track changes.** It would be immediate, but would often act before the whole album had been imported, and before the folder's cover image had been sent.
 - **Doing it in `lucos_media_import`.** It would need another full scan, and would miss albums split across folders.
 - **Working it out in `lucos_arachne` when an album is shown.** Nothing would be stored, so it couldn't go out of date, but every other system would have to do the same.
+- **Using an image for every album that qualifies.** More albums would get the right image, such as second discs, but more would get a wrong one, and a wrong image stays until someone replaces it.
 - **Only when every track matches.** One track with missing or different art would leave the album without an image.
