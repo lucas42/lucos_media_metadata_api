@@ -76,6 +76,11 @@ The album's image is replaced, unless the request has the header `If-None-Match:
 
 Wherever a track is returned, its `album` and `artist` tags include the `image` of each, if it has one. That field is read-only.
 
+**Filling in album images from tracks.** Once a day (and at startup), each album with no image is given the one which more than half of its tracks share. An existing album image is never replaced or removed. Each image is only used for one album: if several qualify, the one with the most tracks that have it gets it (none of them do if there's a tie), and an image another album already has isn't used again.
+
+This means clearing an album's image doesn't last if more than half of its tracks share one, because the job will set it again. To change it, set a different image instead.
+
+
 ## Backing Up
 Copy the file from the docker host at /var/lib/docker/volumes/lucos_media_metadata_api_db/_data/media.sqlite
 For example:
