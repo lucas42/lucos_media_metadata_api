@@ -105,15 +105,21 @@ func TestFillAlbumImagesKeepsExistingImages(test *testing.T) {
 	assertAlbumImage(test, 2, "")
 }
 
-func TestAddMissingAlbumImagesChecksAgain(test *testing.T) {
-	setupAlbums(test, 0, 1, 1, 1)
+func TestSetAlbumImageConditions(test *testing.T) {
+	setupAlbums(test, 0, 1, 1)
 	apiCall(test, "PUT", "/v3/albums/1", `{"name":"Album 1","image":"`+cover+`"}`, 200)
 	store := DBInit("testrouting.sqlite", MockLoganne{})
 	defer store.DB.Close()
+	loganneEvents = nil
+
 	// As though album 1 got an image, and another album got album 2's, after they were found
-	updated, err := store.addMissingAlbumImages(map[int]string{1: other, 2: cover})
-	assertNoError(test, "addMissingAlbumImages", err)
-	assertEqual(test, "albums updated", 0, len(updated))
+	for id, image := range map[int]string{1: other, 2: cover} {
+		changed, err := store.setAlbumImage(id, image, true, true)
+		assertNoError(test, "setAlbumImage", err)
+		assertEqual(test, "changed", false, changed)
+	}
+
+	assertEqual(test, "events sent", 0, len(loganneEvents))
 	assertAlbumImage(test, 1, cover)
 	assertAlbumImage(test, 2, "")
 }
@@ -127,11 +133,10 @@ func TestFillAlbumImagesReportsDatabaseError(test *testing.T) {
 		report = string(body[:n])
 	}))
 	defer tracker.Close()
-	test.Setenv("SCHEDULE_TRACKER_ENDPOINT", tracker.URL)
 	store := DBInit("testrouting.sqlite", MockLoganne{})
 	store.DB.Close()
 
-	store.fillAlbumImages()
+	store.fillAlbumImages(ScheduleTracker{endpoint: tracker.URL})
 
 	assertEqual(test, "report", true, strings.Contains(report, `"job_name":"fill_album_images"`) && strings.Contains(report, `"status":"error"`))
 }

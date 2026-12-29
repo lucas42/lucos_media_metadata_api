@@ -141,6 +141,29 @@ func (store Datastore) getAlbumByID(id int) (album AlbumV3, err error) {
 	return
 }
 
+// setAlbumImage sets an album's image and tells Loganne, returning whether it changed.
+// With onlyMissing, an existing image is kept.  With onlyUnused, an image which
+// any album already has isn't used.  The update checks these itself, so it's safe
+// against changes made since the caller last looked.
+func (store Datastore) setAlbumImage(id int, image string, onlyMissing bool, onlyUnused bool) (changed bool, err error) {
+	result, err := store.DB.Exec(`UPDATE album SET image = $1 WHERE id = $2 AND image IS NOT $1
+		AND (NOT $3 OR image IS NULL)
+		AND (NOT $4 OR NOT EXISTS (SELECT 1 FROM album WHERE image = $1))`, image, id, onlyMissing, onlyUnused)
+	if err != nil {
+		return
+	}
+	rows, err := result.RowsAffected()
+	if err != nil || rows == 0 {
+		return
+	}
+	album, err := store.getAlbumByID(id)
+	if err != nil {
+		return
+	}
+	store.Loganne.albumPost("albumUpdated", "Album \""+album.Name+"\" image changed", album, true, "detail")
+	return true, nil
+}
+
 // createAlbum inserts a new album with the given name and returns the created AlbumV3.
 // Returns a "duplicate_name" error if the name already exists.
 func (store Datastore) createAlbum(name string, image *string) (album AlbumV3, err error) {

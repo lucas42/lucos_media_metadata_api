@@ -3,23 +3,21 @@ package main
 import (
 	"fmt"
 	"log/slog"
-	"os"
 	"slices"
 )
 
 // fillAlbumImages gives each album without an image the one which more than
 // half of its tracks share, and reports the result to the schedule_tracker.
-func (store Datastore) fillAlbumImages() {
-	endpoint := os.Getenv("SCHEDULE_TRACKER_ENDPOINT")
+func (store Datastore) fillAlbumImages(tracker ScheduleTracker) {
 	updated, err := store.setAlbumImagesFromTracks()
 	// Logged even on failure, as some albums may have been updated before it.
 	slog.Info("fillAlbumImages: complete", "albums_given_an_image", updated)
 	if err != nil {
 		slog.Error("fillAlbumImages: failed", slog.Any("error", err))
-		reportToScheduleTracker(endpoint, "fill_album_images", "error", err.Error())
+		tracker.report("fill_album_images", "error", err.Error())
 		return
 	}
-	reportToScheduleTracker(endpoint, "fill_album_images", "success", "")
+	tracker.report("fill_album_images", "success", "")
 }
 
 // setAlbumImagesFromTracks returns the number of albums which were given an image.
@@ -29,18 +27,23 @@ func (store Datastore) setAlbumImagesFromTracks() (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("failed to find album images: %w", err)
 	}
-	updated, err := store.addMissingAlbumImages(images)
-	if err != nil {
-		return 0, fmt.Errorf("failed to update album images: %w", err)
+	ids := make([]int, 0, len(images))
+	for id := range images {
+		ids = append(ids, id)
 	}
-	for _, id := range updated {
-		album, err := store.getAlbumByID(id)
+	slices.Sort(ids)
+	updated := 0
+	for _, id := range ids {
+		// Things may have changed since the images were found, so both conditions are checked again.
+		changed, err := store.setAlbumImage(id, images[id], true, true)
 		if err != nil {
-			return len(updated), fmt.Errorf("failed to read album %d: %w", id, err)
+			return updated, fmt.Errorf("failed to set the image of album %d: %w", id, err)
 		}
-		store.Loganne.albumPost("albumUpdated", "Album \""+album.Name+"\" image changed", album, true, "detail")
+		if changed {
+			updated++
+		}
 	}
-	return len(updated), nil
+	return updated, nil
 }
 
 // findAlbumImages returns, by album ID, the image each album should be given.
@@ -105,38 +108,4 @@ func (store Datastore) findAlbumImages() (map[int]string, error) {
 		}
 	}
 	return images, nil
-}
-
-// addMissingAlbumImages sets the images in one transaction, returning the IDs of the albums changed.
-func (store Datastore) addMissingAlbumImages(images map[int]string) (updated []int, err error) {
-	tx, err := store.DB.Beginx()
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback()
-
-	ids := make([]int, 0, len(images))
-	for id := range images {
-		ids = append(ids, id)
-	}
-	slices.Sort(ids)
-	for _, id := range ids {
-		// Checked again here, as things may have changed since the images were found.
-		result, err := tx.Exec(`UPDATE album SET image = $1 WHERE id = $2 AND image IS NULL
-			AND NOT EXISTS (SELECT 1 FROM album WHERE image = $1)`, images[id], id)
-		if err != nil {
-			return nil, err
-		}
-		rows, err := result.RowsAffected()
-		if err != nil {
-			return nil, err
-		}
-		if rows > 0 {
-			updated = append(updated, id)
-		}
-	}
-	if err = tx.Commit(); err != nil {
-		return nil, err
-	}
-	return updated, nil
 }

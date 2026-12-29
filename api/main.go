@@ -76,12 +76,14 @@ func main() {
 		}
 	}()
 
+	scheduleTracker := ScheduleTracker{endpoint: os.Getenv("SCHEDULE_TRACKER_ENDPOINT")}
+
 	// Daily jobs.  Reconciling denormalised tag names catches any drift the webhooks
 	// missed (transient failures, lost deliveries, ordering issues).
 	go func() {
 		dailyJobs := func() {
-			store.reconcileTagNames()
-			store.fillAlbumImages()
+			store.reconcileTagNames(scheduleTracker)
+			store.fillAlbumImages(scheduleTracker)
 		}
 		dailyJobs() // run once on startup so frequent deploys can't starve the daily cadence
 		ticker := time.NewTicker(24 * time.Hour)

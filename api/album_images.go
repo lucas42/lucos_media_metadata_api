@@ -41,15 +41,10 @@ func (store Datastore) setAlbumImageByTracks(image string, fingerprints []string
 	if err != nil {
 		return
 	}
+	if changed, err = store.setAlbumImage(id, image, onlyMissing, false); err != nil {
+		return
+	}
 	album, err = store.getAlbumByID(id)
-	if err != nil || (album.Image != nil && (onlyMissing || *album.Image == image)) {
-		return
-	}
-	if _, err = store.DB.Exec("UPDATE album SET image = $1 WHERE id = $2", image, id); err != nil {
-		return
-	}
-	album.Image = &image
-	changed = true
 	return
 }
 
@@ -92,7 +87,6 @@ func (store Datastore) albumImageController(w http.ResponseWriter, r *http.Reque
 	action := "noChange"
 	if changed {
 		action = "albumUpdated"
-		store.Loganne.albumPost(action, "Album \""+album.Name+"\" image changed", album, true, "detail")
 	}
 	w.Header().Set("Album-Action", action)
 	writeJSONResponse(w, album, nil)
