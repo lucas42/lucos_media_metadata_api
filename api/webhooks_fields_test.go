@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/stretchr/testify/assert"
 )
 
 var loganneFields = []string{"type", "url", "contactUri", "eolasUri", "previousEolasUri", "sourceUri", "targetUri", "imageUrl"}
@@ -34,8 +32,11 @@ func TestLoganneEventFieldNamesAreExact(t *testing.T) {
 				fmt.Sprintf(`{%q:null}`, name):                        "",
 			} {
 				var event LoganneEvent
-				assert.NoError(t, json.Unmarshal([]byte(body), &event), body)
-				assert.Equal(t, expected, loganneFieldValue(event, name), body)
+				if err := json.Unmarshal([]byte(body), &event); err != nil {
+					t.Errorf("%s: %v", body, err)
+				} else if actual := loganneFieldValue(event, name); actual != expected {
+					t.Errorf("%s: expected %q, got %q", body, expected, actual)
+				}
 			}
 		}
 	}
@@ -43,8 +44,13 @@ func TestLoganneEventFieldNamesAreExact(t *testing.T) {
 
 func TestLoganneEventWrongTypeIsBadRequest(t *testing.T) {
 	clearData()
+	bodies := []string{`["type"]`}
 	for _, name := range loganneFields {
-		assert.Equal(t, 400, postLoganneEventWithBody(t, fmt.Sprintf(`{%q:123}`, name)), name)
+		bodies = append(bodies, fmt.Sprintf(`{%q:123}`, name))
 	}
-	assert.Equal(t, 400, postLoganneEventWithBody(t, `["type"]`))
+	for _, body := range bodies {
+		if status := postLoganneEventWithBody(t, body); status != 400 {
+			t.Errorf("%s: expected 400, got %d", body, status)
+		}
+	}
 }
