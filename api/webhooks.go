@@ -11,20 +11,45 @@ import (
 // LoganneEvent is the shape of an inbound webhook payload from Loganne.
 // Only the fields consumed by this service are declared here.
 type LoganneEvent struct {
-	Type string `json:"type"`
-	URL  string `json:"url"`
+	Type string
+	URL  string
 
 	// contactLinked (from lucos_contacts) fields
-	ContactUri       string  `json:"contactUri"`
-	EolasUri         string  `json:"eolasUri"`
-	PreviousEolasUri *string `json:"previousEolasUri"` // nil = initial link
+	ContactUri       string
+	EolasUri         string
+	PreviousEolasUri *string // nil = initial link
 
 	// itemMerged (from lucos_eolas) fields
-	SourceUri string `json:"sourceUri"`
-	TargetUri string `json:"targetUri"`
+	SourceUri string
+	TargetUri string
 
 	// imageDeleted (from lucos_images) fields
-	ImageURL string `json:"imageUrl"`
+	ImageURL string
+}
+
+// UnmarshalJSON reads fields by their exact names, as encoding/json would otherwise ignore case.
+func (event *LoganneEvent) UnmarshalJSON(data []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	for name, target := range map[string]any{
+		"type":             &event.Type,
+		"url":              &event.URL,
+		"contactUri":       &event.ContactUri,
+		"eolasUri":         &event.EolasUri,
+		"previousEolasUri": &event.PreviousEolasUri,
+		"sourceUri":        &event.SourceUri,
+		"targetUri":        &event.TargetUri,
+		"imageUrl":         &event.ImageURL,
+	} {
+		if value, ok := fields[name]; ok {
+			if err := json.Unmarshal(value, target); err != nil {
+				return fmt.Errorf("field %q: %w", name, err)
+			}
+		}
+	}
+	return nil
 }
 
 // entityNameFetcher resolves an entity URI to its current canonical name.
