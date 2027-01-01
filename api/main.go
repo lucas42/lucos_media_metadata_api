@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"syscall"
 	"time"
+
+	loganneclient "github.com/lucas42/lucos_loganne_goclient"
 )
 
 // mediaMetadataManagerOrigin is the base URL of this service, read from
@@ -37,6 +39,13 @@ func main() {
 	}
 	mediaMetadataManagerOrigin = os.Getenv("MEDIA_METADATA_MANAGER_ORIGIN")
 
+	// Fails if SYSTEM, LOGANNE_ENDPOINT or KEY_LUCOS_LOGANNE is missing
+	loganneClient, err := loganneclient.NewFromEnv()
+	if err != nil {
+		slog.Error("Can't send events to Loganne", slog.Any("error", err))
+		os.Exit(1)
+	}
+
 	// Expose pprof on a localhost-only listener so it's reachable via docker exec
 	// but never from the public internet.
 	go func() {
@@ -57,8 +66,7 @@ func main() {
 	}()
 
 	loganne := Loganne{
-		endpoint:                   os.Getenv("LOGANNE_ENDPOINT"),
-		source:                     "lucos_media_metadata_api",
+		client:                     loganneClient,
 		mediaMetadataManagerOrigin: mediaMetadataManagerOrigin,
 	}
 	store := DBInit("/var/lib/media-metadata/media.sqlite", loganne)
@@ -107,7 +115,7 @@ func main() {
 		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
-	err := server.ListenAndServe()
+	err = server.ListenAndServe()
 	slog.Error("HTTP server errored", slog.Any("error", err))
 	os.Exit(1)
 }
