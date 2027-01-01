@@ -20,6 +20,7 @@ services:
     environment:
       - CLIENT_KEYS
       - LOGANNE_ENDPOINT
+      - KEY_LUCOS_LOGANNE
       - RDF_OUTPUT_PATH=/var/lib/exports/all-media.ttl
       - MEDIA_METADATA_MANAGER_ORIGIN
       - EOLAS_ORIGIN

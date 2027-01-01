@@ -1,13 +1,10 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"log/slog"
-	"net/http"
-	"os"
-	"time"
+
+	loganneclient "github.com/lucas42/lucos_loganne_goclient"
 )
 
 type LoganneInterface interface {
@@ -22,36 +19,32 @@ type LoganneInterface interface {
 }
 
 type Loganne struct {
-	source             string
-	endpoint           string
+	client                     *loganneclient.Client
 	mediaMetadataManagerOrigin string
 }
 
-// loganneHTTPClient is a dedicated client with a short timeout so that a slow
-// or unreachable Loganne service never blocks request handlers indefinitely.
-var loganneHTTPClient = &http.Client{Timeout: 5 * time.Second}
-
-// buildAndPost marshals data to JSON and fires a POST to the Loganne endpoint.
-// All entity-specific post methods delegate the HTTP boilerplate to this helper.
+// buildAndPost sends an event to Loganne.  All entity-specific post methods
+// delegate to this helper.
 func (loganne Loganne) buildAndPost(data map[string]interface{}) {
-	postData, _ := json.Marshal(data)
-	req, err := http.NewRequest("POST", loganne.endpoint, bytes.NewBuffer(postData))
-	if err != nil {
-		slog.Warn("Error occurred whilst posting to Loganne", slog.Any("error", err))
-		return
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", os.Getenv("SYSTEM"))
-	if _, err := loganneHTTPClient.Do(req); err != nil {
-		slog.Warn("Error occurred whilst posting to Loganne", slog.Any("error", err))
-	}
+	eventType, _ := data["type"].(string)
+	humanReadable, _ := data["humanReadable"].(string)
+	level, _ := data["level"].(string)
+	url, _ := data["url"].(string)
+	// The client logs any failure, and a change isn't undone because Loganne missed it.
+	// It takes these four fields from the event itself, ignoring them in Extra.
+	loganne.client.Send(loganneclient.Event{
+		Type:          eventType,
+		HumanReadable: humanReadable,
+		Level:         loganneclient.Level(level),
+		URL:           url,
+		Extra:         data,
+	})
 }
 
 func (loganne Loganne) post(eventType string, humanReadable string, updatedTrack Track, existingTrack Track, level string) {
-	slog.Debug("Posting to loganne", "eventType", eventType, "humanReadable", humanReadable, "url", loganne.endpoint, "updatedTrack", updatedTrack, "existingTrack", existingTrack)
+	slog.Debug("Posting to loganne", "eventType", eventType, "humanReadable", humanReadable, "updatedTrack", updatedTrack, "existingTrack", existingTrack)
 
 	data := map[string]interface{}{
-		"source":        loganne.source,
 		"type":          eventType,
 		"humanReadable": humanReadable,
 		"level":         level,
@@ -76,7 +69,6 @@ func (loganne Loganne) albumPost(eventType string, humanReadable string, album A
 	slog.Debug("Posting to loganne", "eventType", eventType, "humanReadable", humanReadable, "album", album)
 
 	data := map[string]interface{}{
-		"source":        loganne.source,
 		"type":          eventType,
 		"humanReadable": humanReadable,
 		"album":         album,
@@ -97,7 +89,6 @@ func (loganne Loganne) albumMergedPost(eventType string, humanReadable string, s
 	slog.Debug("Posting to loganne", "eventType", eventType, "humanReadable", humanReadable, "sourceAlbum", sourceAlbum, "targetAlbum", targetAlbum)
 
 	loganne.buildAndPost(map[string]interface{}{
-		"source":        loganne.source,
 		"type":          eventType,
 		"humanReadable": humanReadable,
 		"album":         sourceAlbum,
@@ -112,7 +103,6 @@ func (loganne Loganne) artistPost(eventType string, humanReadable string, artist
 	slog.Debug("Posting to loganne", "eventType", eventType, "humanReadable", humanReadable, "artist", artist)
 
 	data := map[string]interface{}{
-		"source":        loganne.source,
 		"type":          eventType,
 		"humanReadable": humanReadable,
 		"artist":        artist,
@@ -130,7 +120,6 @@ func (loganne Loganne) artistMergedPost(eventType string, humanReadable string, 
 	slog.Debug("Posting to loganne", "eventType", eventType, "humanReadable", humanReadable, "sourceArtist", sourceArtist, "targetArtist", targetArtist)
 
 	loganne.buildAndPost(map[string]interface{}{
-		"source":        loganne.source,
 		"type":          eventType,
 		"humanReadable": humanReadable,
 		"artist":        sourceArtist,
@@ -141,10 +130,9 @@ func (loganne Loganne) artistMergedPost(eventType string, humanReadable string, 
 }
 
 func (loganne Loganne) collectionPost(eventType string, humanReadable string, updatedCollection Collection, existingCollection Collection) {
-	slog.Debug("Posting to loganne", "eventType", eventType, "humanReadable", humanReadable, "url", loganne.endpoint, "updatedCollection", updatedCollection, "existingCollection", existingCollection)
+	slog.Debug("Posting to loganne", "eventType", eventType, "humanReadable", humanReadable, "updatedCollection", updatedCollection, "existingCollection", existingCollection)
 
 	data := map[string]interface{}{
-		"source":        loganne.source,
 		"type":          eventType,
 		"humanReadable": humanReadable,
 	}
